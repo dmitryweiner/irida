@@ -5,6 +5,27 @@ const labels = {
     'מרחב שקט לשיחה.',
   ],
   google: ['Continue with Google', 'Войти через Google', 'כניסה עם Google'],
+  install: ['Install Irida', 'Установить Irida', 'התקנת Irida'],
+  installIOS: [
+    'Open Irida in Safari. Tap Share, then Add to Home Screen. Turn on Open as Web App if shown and tap Add.',
+    'Откройте Irida в Safari. Нажмите «Поделиться» → «На экран Домой». Если есть переключатель «Открывать как веб-приложение», включите его. Нажмите «Добавить».',
+    'פתחו את Irida ב‑Safari. הקישו על ״שיתוף״ ואז על ״הוספה למסך הבית״. אם מופיעה האפשרות ״פתיחה כיישום אינטרנט״, הפעילו אותה והקישו על ״הוספה״.',
+  ],
+  installAndroid: [
+    'Open Irida in Chrome. Tap ⋮, then Add to Home screen and Install or Create shortcut.',
+    'Откройте Irida в Chrome. Нажмите ⋮ → «Добавить на главный экран» и выберите «Установить» или «Создать ярлык».',
+    'פתחו את Irida ב‑Chrome. בתפריט ⋮ בחרו ״הוספה למסך הבית״ ואז ״התקנה״ או ״יצירת קיצור דרך״.',
+  ],
+  installMac: [
+    'In Safari, choose File → Add to Dock, then click Add.',
+    'В Safari выберите «Файл» → «Добавить в Dock» и нажмите «Добавить».',
+    'ב‑Safari בחרו ״קובץ״ ואז ״הוספה ל‑Dock״ ולחצו על ״הוספה״.',
+  ],
+  installDesktop: [
+    'In Chrome or Edge, click the install icon in the address bar and confirm. You can also create a shortcut from the browser menu.',
+    'В Chrome или Edge нажмите значок установки в адресной строке и подтвердите установку. Можно также создать ярлык через меню браузера.',
+    'ב‑Chrome או ב‑Edge לחצו על סמל ההתקנה בשורת הכתובת ואשרו. אפשר גם ליצור קיצור דרך מתפריט הדפדפן.',
+  ],
   setup: [
     'Google sign-in is not configured.',
     'Вход через Google ещё не настроен.',

@@ -1,6 +1,8 @@
 {
   "name": "Irida",
   "short_name": "Irida",
+  "id": "/",
+  "scope": "/",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

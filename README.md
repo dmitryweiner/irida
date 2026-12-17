@@ -1,27 +1,48 @@
 # Irida
 
-Мобильный веб-мессенджер для личной текстовой переписки. React, TypeScript и Vite обслуживаются с одного домена с API на Cloudflare Workers. D1 хранит аккаунты, контакты, сеансы и сообщения. Durable Objects отправляют сигнал обновления по WebSocket. История загружается по 40 сообщений. Интерфейс поддерживает русский, английский и иврит с RTL. Язык можно переопределить в профиле.
+[Open Irida](https://irida.dmitry-weiner.workers.dev) · [Русская версия](README.ru.md) · [Security model (in Russian)](SECURITY.md)
 
-Проект экспериментальный. Перед использованием прочитайте [описание защиты и ограничений](SECURITY.md).
+Irida is a mobile-first web app for one-to-one text conversations. Sign in with Google, share a contact link, and start chatting. The interface follows your browser's language preferences and supports English, Russian, and Hebrew with right-to-left layout. English is the fallback. You can change the language in **Profile**.
 
-## Локальный запуск
+**Encryption is off by default.** The server can read ordinary messages. For a protected conversation, both participants should exchange public keys over a trusted channel and verify the fingerprints. Irida's encryption protocol is experimental and has not been independently audited.
 
-Потребуется Node.js 24.
+## Install Irida
+
+Open [Irida](https://irida.dmitry-weiner.workers.dev) in a browser and choose **Install Irida** on the sign-in screen or in **Profile**. The button opens the browser's installation prompt when available. Otherwise, it shows instructions for your device.
+
+| Device | Manual installation |
+| --- | --- |
+| iPhone or iPad | In Safari, tap **Share → Add to Home Screen**. Enable **Open as Web App** if shown, then tap **Add**. |
+| Android | In Chrome, open **⋮ → Add to Home screen** and choose **Install** or **Create shortcut**. |
+| Desktop | In Chrome or Edge, select the install icon in the address bar. In Safari on macOS, choose **File → Add to Dock**. |
+
+Irida needs an internet connection for messaging. If the installed app asks for your keys, link it from the browser where you first set up encryption or restore an encrypted backup.
+
+## Start a protected chat
+
+1. In **Profile**, share your contact link. Open the link in the other browser and add the contact.
+2. Each participant selects **Share public key** and sends their card over a separate trusted channel.
+3. Open the chat, tap the lock, and paste or scan the other person's public key. Compare the fingerprint with them before confirming.
+4. Confirmation enables encryption for this chat on this device. The other person controls their own setting. Turning the lock off hides encrypted history and sends new messages as plain text.
+
+To link a device, sign in to the same Google account and select **Profile → Receive keys** on the new device. On the linked device, scan that QR code under **Send keys to my device**. Only scan a code displayed on your own device. The code expires after two minutes.
+
+Download an encrypted backup from **Profile** and protect it with a long, separate passphrase. Refresh it after adding contacts or rotating keys. Clearing site data removes local keys. Google sign-in alone cannot recover encrypted messages. Long-term keys allow access to past messages, so the protocol does not provide forward secrecy.
+
+## Run locally
+
+Use Node.js 24.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Откройте http://127.0.0.1:8787 в двух профилях браузера. Для каждого выберите своё тестовое имя. Для имитации нового устройства используйте то же имя в третьем профиле. Вход по имени доступен только на HTTP loopback при явном LOCAL_TEST=yes. Эта переменная включена в локальных командах. Не публикуйте локальный сервер через туннель.
+Open http://127.0.0.1:8787 in two browser profiles. Choose distinct test names for two people, or use the same name in another profile to simulate a second device. Local sign-in by name requires HTTP loopback and the explicit `LOCAL_TEST=yes` flag set by the development command. Keep the development server off public tunnels.
 
-1. В профиле скопируйте ссылку и откройте её во втором браузере. Добавьте контакт и отправьте обычное сообщение.
-2. Обменяйтесь открытыми ключами через другой доверенный канал. В меню диалога импортируйте ключ собеседника и сверьте отпечатки. Повторите процедуру с обеих сторон.
-3. После подтверждения ключа шифрование включится автоматически для этого чата на текущем устройстве. Замок в заголовке позволяет изменить режим. Отключение скрывает защищённые сообщения и переводит новые исходящие сообщения в открытый режим.
-4. Для переноса ключей выберите «Получить ключи» на новом устройстве и отсканируйте QR из профиля уже привязанного устройства. Проверьте, что оба устройства принадлежат вам. Для камеры нужен HTTPS или localhost.
-5. Скачайте резервную копию из профиля. Для неё нужна отдельная длинная парольная фраза. Обновляйте копию после ротации или добавления контактов.
+React, TypeScript, and Vite serve the UI from the same origin as the Cloudflare Workers API. D1 stores accounts, sessions, contacts, and message history. Durable Objects notify clients of updates over WebSockets. Clients fetch history in batches of 40 messages.
 
-## Проверки
+## Test
 
 ```sh
 npm run verify
@@ -29,37 +50,42 @@ npm run browser:install
 npm run test:e2e
 ```
 
-Первая команда проверяет криптографические операции, TypeScript, сборку клиента и упаковку Worker без публикации. Playwright запускает локальный Worker и отдельную D1 в .wrangler/test. Для QR используется имитация камеры на основе изображения из другого браузера.
+The verification command runs cryptography tests, type checks, the client build, and a Worker deployment dry run. Playwright starts a local Worker with an isolated D1 database under `.wrangler/test`. The QR test uses a simulated camera stream from a second browser.
 
-Для проверки опубликованного адреса в Chromium и WebKit установите браузеры через `npx playwright install chromium webkit`, затем выполните `npm run smoke`. Команда проверяет экран входа, отсутствие доступа без авторизации, блокировку локального входа и активацию Service Worker. Локальный сценарий для WebKit запускается отдельно через `npm run test:e2e -- --browser=webkit`.
-
-## Рабочее окружение
-
-[Irida на Cloudflare](https://irida.dmitry-weiner.workers.dev) использует базу irida из wrangler.jsonc. Для повторной публикации выполните `npm run deploy` из авторизованного окружения. Первая публикация и создание репозитория уже выполнены.
-
-Для Google OAuth укажите точный redirect URI `https://irida.dmitry-weiner.workers.dev/api/callback`. В [Google Cloud](https://console.cloud.google.com/auth/clients) выберите Web application, сохраните загруженный JSON как .env.google.json в корне проекта и выполните `npm run google`. Команда проверяет адрес, передаёт ключи в Cloudflare Secrets и проверяет редирект с PKCE. После настройки проверьте вход с двух реальных аккаунтов.
-
-## Публикация с нуля
-
-1. Проверьте учётные записи через `gh api user --jq .login` и `npx wrangler whoami`. При необходимости выполните `gh auth login` и `npx wrangler login`.
-2. Создайте D1 через `npx wrangler d1 create irida` и замените текущий database_id в wrangler.jsonc на UUID из ответа. Для существующей базы сначала проверьте её назначение.
-3. Выполните `npm run repo` для первого коммита и создания приватного репозитория irida в активном аккаунте GitHub. Скрипт останавливается при существующем origin.
-4. Выполните `npm run deploy` для миграции D1 и публикации Worker. Пока Google не настроен, вход закрыт.
-5. В Google Cloud создайте OAuth-клиент типа Web application. Зарегистрируйте точный адрес https://ВАШ-ДОМЕН/api/callback. Для открытой регистрации выберите внешнюю аудиторию и опубликуйте приложение. Требуются области openid и profile. [Документация Google](https://developers.google.com/identity/openid-connect/openid-connect).
-6. Передайте значения через интерактивный ввод `npx wrangler secret put GOOGLE_ID` и `npx wrangler secret put GOOGLE_SECRET`. Проверьте вход с двух аккаунтов на конечном домене.
-7. Для Web Push задайте через wrangler secret put переменные VAPID_PUBLIC, VAPID_PRIVATE и VAPID_SUBJECT. Используются ключи P-256 в формате base64url и контакт вида mailto:admin@example.org. Без них кнопка подписки скрыта. Уведомления содержат только название приложения.
-8. Для дальнейших публикаций через GitHub Actions задайте CLOUDFLARE_ACCOUNT_ID и CLOUDFLARE_API_TOKEN в окружении production. Проверки запускаются при push и pull request. Публикация запускается вручную с main.
-
-## Публикация через GitHub Actions
-
-В [Cloudflare Account API Tokens](https://dash.cloudflare.com/?to=/:account/api-tokens) создайте отдельный токен для аккаунта проекта. Для обновления Worker и миграций D1 на workers.dev используйте права **Workers Scripts → Edit** и **D1 → Edit**. [Руководство Cloudflare](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/).
-
-Сохраните токен в секрете окружения production через интерактивный запрос GitHub CLI. Для этого репозитория CLOUDFLARE_ACCOUNT_ID уже задан.
+To run the local tests in WebKit and check the published site in both browsers, use the following commands.
 
 ```sh
-gh secret set CLOUDFLARE_API_TOKEN --repo dmitryweiner/irida --env production
+npx playwright install chromium webkit
+npm run test:e2e -- --browser=webkit
+npm run smoke
 ```
 
-Для публикации откройте Actions → Irida → Run workflow и выберите main. После прохождения тестов workflow применит миграции и опубликует Worker.
+The smoke test checks the published sign-in screen, access controls, manifest, icon, and service worker. It does not sign in to a Google account.
 
-Не добавляйте ключи, дампы D1 или файлы резервных копий в Git. Для локальной проверки Google можно положить переменные в игнорируемый .dev.vars и зарегистрировать соответствующий localhost callback.
+## Deploy to Cloudflare
+
+The existing deployment uses the `irida` database in [wrangler.jsonc](wrangler.jsonc). From an authenticated environment, run `npm run deploy` to build the client, apply remote migrations, and deploy the Worker.
+
+For a separate deployment, follow these steps.
+
+1. Check your accounts with `gh api user --jq .login` and `npx wrangler whoami`. If needed, run `gh auth login` and `npx wrangler login`.
+2. Run `npx wrangler d1 create irida` and replace `database_id` in `wrangler.jsonc` with the returned UUID. Confirm the target account and database before applying migrations.
+3. For a new checkout without a Git remote, `npm run repo` creates a private GitHub repository under the active account. It stops if `origin` already exists.
+4. Run `npm run deploy`. Sign-in stays disabled until Google OAuth is configured.
+5. Create a **Web application** client in [Google Cloud](https://console.cloud.google.com/auth/clients). Register the exact callback URL `https://YOUR_HOST/api/callback`. For public registration, select an external audience and publish the app. Irida requests the [OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect) scopes `openid` and `profile`.
+6. Set the credentials with `npx wrangler secret put GOOGLE_ID` and `npx wrangler secret put GOOGLE_SECRET`. Test sign-in with two accounts on the final domain.
+7. For Web Push, use `wrangler secret put` to set `VAPID_PUBLIC`, `VAPID_PRIVATE`, and `VAPID_SUBJECT`. Use base64url-encoded P-256 keys and a contact URI such as `mailto:admin@example.org`. Notifications show only the app name.
+
+The Google setup and smoke scripts target the existing Irida domain. For that deployment, the exact callback is `https://irida.dmitry-weiner.workers.dev/api/callback`. Save the downloaded OAuth client JSON as `.env.google.json` in the project root and run `npm run google`. The script validates the callback, uploads the credentials to Cloudflare Secrets, and checks the redirect with PKCE.
+
+Keep credentials, D1 dumps, and key backups out of Git. For local Google sign-in, set the credentials in the ignored `.dev.vars` file and register the corresponding localhost callback.
+
+## Deploy with GitHub Actions
+
+Pushes and pull requests run checks. Production deployment is manual. Open **Actions → Irida → Run workflow** and select **main**. The workflow applies migrations and publishes the Worker after tests pass.
+
+This repository already has both secrets in the `production` environment. For another repository, set `CLOUDFLARE_ACCOUNT_ID` and create a dedicated [Cloudflare account API token](https://dash.cloudflare.com/?to=/:account/api-tokens) with **Workers Scripts → Write** and **D1 → Write** for the deployment account. Save it through the interactive prompt described in the [Cloudflare GitHub Actions guide](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/).
+
+```sh
+gh secret set CLOUDFLARE_API_TOKEN --env production
+```

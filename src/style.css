@@ -315,6 +315,19 @@ main:not(.selected) .chat,
 .login .primary {
   width: 100%;
 }
+.login .install {
+  width: 100%;
+  background: transparent;
+  color: var(--accent);
+}
+.install-help {
+  font-size: 14px;
+  text-align: start;
+}
+.login {
+  overflow-y: auto;
+  padding: 16px;
+}
 .login .row button {
   width: 48px;
 }

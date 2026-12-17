@@ -16,6 +16,7 @@ import type { Vault } from './crypto'
 import { Chat } from './Chat'
 import { ProfilePanel, Share, invite, type Actions } from './Profile'
 import { Scanner } from './Qr'
+import { Install } from './Install'
 import { Avatar, Modal } from './ui'
 import type { Profile } from './types'
 import './style.css'
@@ -39,6 +40,7 @@ function Login({ config }: { config: Config }) {
         ) : (
           <small>{t('setup')}</small>
         )}
+        <Install />
         {config.local && (
           <form action="/api/test" method="post" className="row">
             <input

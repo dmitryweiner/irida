@@ -28,6 +28,7 @@ import {
 import { current } from './vault'
 import type { Profile } from './types'
 import { Scanner, QR } from './Qr'
+import { Install } from './Install'
 export type Actions = {
   p: Profile
   v?: Vault
@@ -211,6 +212,7 @@ export function ProfilePanel({ a }: { a: Actions }) {
           <option value="he">עברית</option>
         </select>
       </label>
+      <Install />
       {p.vapid && 'PushManager' in window && (
         <button onClick={() => run(push)}>
           <Bell />
