@@ -7,3 +7,7 @@ dist/
 test-results/
 playwright-report/
 *.log
+
+# Downloaded OAuth credentials and private backups
+client_secret*.json
+irida-????-??-??.json

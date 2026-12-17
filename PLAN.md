@@ -1,6 +1,6 @@
 # Irida · план продолжения
 
-Состояние на 17 декабря 2026 года. Проект в `/Users/dmw/projects/irida`. [Закрытый репозиторий](https://github.com/dmitryweiner/irida) и [Worker](https://irida.dmitry-weiner.workers.dev) созданы. В первую очередь закончить настройку Google OAuth.
+Состояние на 17 декабря 2026 года. [Репозиторий GitHub](https://github.com/dmitryweiner/irida) открыт. [Irida на Cloudflare](https://irida.dmitry-weiner.workers.dev) перенаправляет пользователей на страницу входа Google.
 
 ## Согласованные решения
 
@@ -19,10 +19,11 @@
 
 ## Публикация
 
-- [x] Закрытый репозиторий GitHub с веткой main. Проверки при push и pull request. Окружение production и CLOUDFLARE_ACCOUNT_ID настроены.
+- [x] Публичный репозиторий GitHub. Проверки при push и pull request. Публикация в production разрешена только из main. CLOUDFLARE_ACCOUNT_ID задан.
 - [x] Cloudflare D1 irida, обе миграции, Durable Object Inbox, Worker и статические файлы. Публичный адрес проверен командой `npm run smoke` в Chromium и WebKit. Тестовый вход заблокирован.
 - [x] В Cloudflare Secrets созданы VAPID_PUBLIC, VAPID_PRIVATE и VAPID_SUBJECT. Локально проверена генерация полезной нагрузки уведомления.
-- [ ] **Google OAuth.** Создать клиент Web application с внешней аудиторией и redirect URI `https://irida.dmitry-weiner.workers.dev/api/callback`. Поместить JSON в исключённый из Git файл .env.google.json и выполнить `npm run google`. Проверить реальный вход двух пользователей, обмен ключами, обычные и защищённые сообщения. Инструкции в [README.md](README.md).
+- [x] Google OAuth настроен в Cloudflare Secrets. Проверены переход с публичного адреса на страницу входа Google, redirect URI и PKCE.
+- [ ] Проверить вход двух пользователей с реальными аккаунтами Google, обмен ключами, обычные и защищённые сообщения.
 - [ ] **Ручной деплой из GitHub Actions.** Добавить отдельный Cloudflare API token с правами Workers и D1 через `gh secret set CLOUDFLARE_API_TOKEN --env production`, запустить workflow_dispatch с main. Локальный `npm run deploy` работает независимо.
 - [ ] Проверить доставку Web Push на подписанном устройстве, отсутствие текста сообщений в уведомлениях и D1, установку PWA, физическую камеру, восстановление и ротацию на iOS и Android.
 - [ ] До широкого запуска провести независимую проверку протокола и нагрузочные испытания. Проверить расходы D1 и Durable Objects, защиту от спама и лимиты при открытой регистрации.

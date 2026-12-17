@@ -42,12 +42,24 @@ npm run test:e2e
 ## Публикация с нуля
 
 1. Проверьте учётные записи через `gh api user --jq .login` и `npx wrangler whoami`. При необходимости выполните `gh auth login` и `npx wrangler login`.
-2. Создайте D1 через `npx wrangler d1 create irida` и замените нулевой database_id в wrangler.jsonc на UUID из ответа. Для существующей базы сначала проверьте её назначение.
+2. Создайте D1 через `npx wrangler d1 create irida` и замените текущий database_id в wrangler.jsonc на UUID из ответа. Для существующей базы сначала проверьте её назначение.
 3. Выполните `npm run repo` для первого коммита и создания приватного репозитория irida в активном аккаунте GitHub. Скрипт останавливается при существующем origin.
 4. Выполните `npm run deploy` для миграции D1 и публикации Worker. Пока Google не настроен, вход закрыт.
 5. В Google Cloud создайте OAuth-клиент типа Web application. Зарегистрируйте точный адрес https://ВАШ-ДОМЕН/api/callback. Для открытой регистрации выберите внешнюю аудиторию и опубликуйте приложение. Требуются области openid и profile. [Документация Google](https://developers.google.com/identity/openid-connect/openid-connect).
 6. Передайте значения через интерактивный ввод `npx wrangler secret put GOOGLE_ID` и `npx wrangler secret put GOOGLE_SECRET`. Проверьте вход с двух аккаунтов на конечном домене.
 7. Для Web Push задайте через wrangler secret put переменные VAPID_PUBLIC, VAPID_PRIVATE и VAPID_SUBJECT. Используются ключи P-256 в формате base64url и контакт вида mailto:admin@example.org. Без них кнопка подписки скрыта. Уведомления содержат только название приложения.
 8. Для дальнейших публикаций через GitHub Actions задайте CLOUDFLARE_ACCOUNT_ID и CLOUDFLARE_API_TOKEN в окружении production. Проверки запускаются при push и pull request. Публикация запускается вручную с main.
+
+## Публикация через GitHub Actions
+
+В [Cloudflare Account API Tokens](https://dash.cloudflare.com/?to=/:account/api-tokens) создайте отдельный токен для аккаунта проекта. Для обновления Worker и миграций D1 на workers.dev используйте права **Workers Scripts → Edit** и **D1 → Edit**. [Руководство Cloudflare](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/).
+
+Сохраните токен в секрете окружения production через интерактивный запрос GitHub CLI. Для этого репозитория CLOUDFLARE_ACCOUNT_ID уже задан.
+
+```sh
+gh secret set CLOUDFLARE_API_TOKEN --repo dmitryweiner/irida --env production
+```
+
+Для публикации откройте Actions → Irida → Run workflow и выберите main. После прохождения тестов workflow применит миграции и опубликует Worker.
 
 Не добавляйте ключи, дампы D1 или файлы резервных копий в Git. Для локальной проверки Google можно положить переменные в игнорируемый .dev.vars и зарегистрировать соответствующий localhost callback.
