@@ -1,6 +1,6 @@
 # Irida
 
-[Open Irida](https://irida.dmitry-weiner.workers.dev) · [Русская версия](README.ru.md) · [Security model (in Russian)](SECURITY.md)
+[Open Irida](https://irida.dmitry-weiner.workers.dev) · [Русская версия](README.ru.md) · [Project status (in Russian)](PLAN.md) · [Security model (in Russian)](SECURITY.md)
 
 Irida is a mobile-first web app for one-to-one text conversations. Sign in with Google, share a contact link, and start chatting. The interface follows your browser's language preferences and supports English, Russian, and Hebrew with right-to-left layout. English is the fallback. You can change the language in **Profile**.
 
@@ -28,6 +28,14 @@ Irida needs an internet connection for messaging. If the installed app asks for 
 To link a device, sign in to the same Google account and select **Profile → Receive keys** on the new device. On the linked device, scan that QR code under **Send keys to my device**. Only scan a code displayed on your own device. The code expires after two minutes.
 
 Download an encrypted backup from **Profile** and protect it with a long, separate passphrase. Refresh it after adding contacts or rotating keys. Clearing site data removes local keys. Google sign-in alone cannot recover encrypted messages. Long-term keys allow access to past messages, so the protocol does not provide forward secrecy.
+
+## Reply to a message
+
+On desktop, **Enter** sends the message and keeps focus in the input. **Shift+Enter** inserts a line break.
+
+Tap or click a message and choose **Reply**. Check the preview above the input, then send your response. Use **×** or **Esc** to cancel the reply and keep your draft. Select a quote to jump to the original. A new message in the open chat brings you back to the latest messages.
+
+A reply stores the original message ID. If the original is hidden or deleted, its text stays out of the preview. The lock above the input shows whether your new message will be encrypted. If you have an older version open, reload it to read encrypted replies.
 
 ## Run locally
 
@@ -84,7 +92,7 @@ Keep credentials, D1 dumps, and key backups out of Git. For local Google sign-in
 
 Pushes and pull requests run checks. Production deployment is manual. Open **Actions → Irida → Run workflow** and select **main**. The workflow applies migrations and publishes the Worker after tests pass.
 
-This repository already has both secrets in the `production` environment. For another repository, set `CLOUDFLARE_ACCOUNT_ID` and create a dedicated [Cloudflare account API token](https://dash.cloudflare.com/?to=/:account/api-tokens) with **Workers Scripts → Write** and **D1 → Write** for the deployment account. Save it through the interactive prompt described in the [Cloudflare GitHub Actions guide](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/).
+This repository already has both secrets in the `production` environment. For another repository, set `CLOUDFLARE_ACCOUNT_ID` and create a dedicated [Cloudflare account API token](https://dash.cloudflare.com/?to=/:account/api-tokens) with **Workers Scripts → Write** and **D1 → Write** for the deployment account. See the [Cloudflare GitHub Actions guide](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/). To set or rotate the token, run the command below from the repository and enter the token at the prompt.
 
 ```sh
 gh secret set CLOUDFLARE_API_TOKEN --env production

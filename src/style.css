@@ -112,7 +112,7 @@ small {
   gap: 5px;
 }
 small svg,
-.composer span svg {
+.composer > span svg {
   width: 14px;
   height: 14px;
 }
@@ -355,7 +355,7 @@ main:not(.selected) .chat,
   background: var(--soft);
   padding: 12px 14px;
 }
-.log > button {
+.timeline > button {
   margin: auto;
   color: var(--accent);
 }
@@ -366,6 +366,8 @@ main:not(.selected) .chat,
   margin: 14px 0;
 }
 .bubble {
+  width: fit-content;
+  border-radius: 14px;
   display: block;
   text-align: start;
   max-width: min(86%, 580px);
@@ -375,7 +377,7 @@ main:not(.selected) .chat,
   margin: 5px 0;
   border-end-start-radius: 4px;
   font-weight: 400;
-  padding: 9px 13px 6px;
+  padding: 0;
   box-shadow: 0 1px 1px #14211e0d;
   user-select: text;
 }
@@ -384,6 +386,66 @@ main:not(.selected) .chat,
   background: var(--mine);
   border-radius: 14px;
   border-end-end-radius: 4px;
+}
+.message-body,
+.quote-link {
+  display: block;
+  text-align: start;
+  width: 100%;
+  background: transparent;
+  font-weight: 400;
+  white-space: inherit;
+  overflow-wrap: anywhere;
+  padding: 9px 13px 6px;
+  user-select: text;
+}
+.quote-link {
+  padding: 7px 7px 0;
+  white-space: normal;
+}
+.quote-link + .message-body {
+  padding-top: 5px;
+}
+.quote,
+.bubble .gone {
+  display: block;
+  min-width: 0;
+  text-align: start;
+  font-size: 13px;
+  line-height: 1.35;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 6px;
+  padding: 5px 9px;
+}
+.bubble .gone {
+  margin: 0 7px;
+  transform: translateY(5px);
+}
+.quote strong {
+  color: var(--accent);
+}
+.quote > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reply-bar {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.reply-bar .quote {
+  flex: 1;
+}
+.reply-bar > svg {
+  color: var(--accent);
+}
+[dir='rtl'] .lucide-reply {
+  transform: scaleX(-1);
 }
 .bubble i {
   font-size: 14px;
@@ -401,13 +463,13 @@ main:not(.selected) .chat,
 }
 .composer {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 6px 10px;
   align-items: end;
   padding: 8px 14px calc(12px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
 }
-.composer span {
+.composer > span {
   display: flex;
   gap: 5px;
   align-items: center;

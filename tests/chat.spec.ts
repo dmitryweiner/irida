@@ -79,16 +79,40 @@ test('two accounts, key exchange, independent modes and history', async ({
   const packet = (await outgoing).postDataJSON()
   expect(packet.encrypted).toBe(true)
   expect(packet.payload).not.toContain('private text')
-  await expect(b.getByText('private text')).toBeVisible()
+  await expect(
+    b.locator('.message-body').getByText('private text'),
+  ).toBeVisible()
+  await b.locator('.message-body').filter({ hasText: 'private text' }).click()
+  await button(b, 'Reply').click()
+  await expect(b.locator('.reply-bar')).toContainText('private text')
+  const protectedSend = b.waitForRequest((r) => r.url().endsWith('/send'))
+  await send(b, 'protected response')
+  const protectedPacket = (await protectedSend).postDataJSON()
+  expect(protectedPacket.replyTo).toBe(packet.id)
+  expect(JSON.stringify(protectedPacket)).not.toContain('private text')
+  await expect(a.locator('.quote-link')).toContainText('private text')
+  await expect(a.getByText('protected response', { exact: true })).toBeVisible()
+  await b.locator('.message-body').filter({ hasText: 'private text' }).click()
+  await button(b, 'Reply').click()
   await button(b, 'Disable encryption').click()
-  await expect(b.getByText('Encrypted message')).toBeVisible()
-  await expect(b.getByText('private text')).toHaveCount(0)
+  await expect(b.locator('.reply-bar')).toContainText('Encrypted message')
+  await expect(
+    b.locator('.message-body').getByText('private text'),
+  ).toHaveCount(0)
+  const openSend = b.waitForRequest((r) => r.url().endsWith('/send'))
   await send(b, 'open reply')
+  const openPacket = (await openSend).postDataJSON()
+  expect(openPacket.replyTo).toBe(packet.id)
+  expect(openPacket.payload).toBe('open reply')
+  expect(JSON.stringify(openPacket)).not.toContain('private text')
+  await expect(b.locator('.quote-link')).toContainText('Encrypted message')
   await expect(a.getByText('open reply')).toBeVisible()
   await button(b, 'Enable encryption').first().click()
   await b.reload()
   await b.getByText('alice' + id).click()
-  await expect(b.getByText('private text')).toBeVisible()
+  await expect(
+    b.locator('.message-body').getByText('private text'),
+  ).toBeVisible()
   // Link another browser context. Feed the QR rendered by the receiving
   // browser to the real scanner via a camera stream backed by a canvas.
   const other = await browser.newPage({
@@ -122,9 +146,11 @@ test('two accounts, key exchange, independent modes and history', async ({
   await expect(button(other, 'Share public key')).toBeVisible({ timeout: 8000 })
   await button(other, 'Close').click()
   await other.getByText('alice' + id).click()
-  await expect(other.getByText('Encrypted message')).toBeVisible()
+  await expect(other.getByText('Encrypted message').first()).toBeVisible()
   await button(other, 'Enable encryption').first().click()
-  await expect(other.getByText('private text')).toBeVisible()
+  await expect(
+    other.locator('.message-body').getByText('private text'),
+  ).toBeVisible()
   await b
     .getByTitle('Sign out device')
     .filter({ hasNotText: 'Sign out' })
@@ -134,7 +160,9 @@ test('two accounts, key exchange, independent modes and history', async ({
   await other.close()
   await button(b, 'Close').click()
   await b.getByText('alice' + id).click()
-  await expect(b.getByText('private text')).toBeVisible()
+  await expect(
+    b.locator('.message-body').getByText('private text'),
+  ).toBeVisible()
   // The same browser remembers a secure chat after authentication expires.
   await b.context().clearCookies({ name: 'irida' })
   await b.reload()
@@ -142,7 +170,9 @@ test('two accounts, key exchange, independent modes and history', async ({
   await button(b, 'Send').click()
   await b.getByText('alice' + id).click()
   await expect(button(b, 'Disable encryption')).toBeVisible()
-  await expect(b.getByText('private text')).toBeVisible()
+  await expect(
+    b.locator('.message-body').getByText('private text'),
+  ).toBeVisible()
   // Importing a replacement key must keep an already secure chat encrypted.
   await button(b, 'Back').click()
   await button(b, 'Profile').click()
@@ -159,10 +189,23 @@ test('two accounts, key exchange, independent modes and history', async ({
   await expect(button(a, 'Disable encryption')).toBeVisible()
   await send(a, 'after rotation')
   await expect(b.getByText('after rotation')).toBeVisible()
-  await expect(b.getByText('private text')).toBeVisible()
-  await a.getByText('private text').click()
+  await expect(
+    b.locator('.message-body').getByText('private text'),
+  ).toBeVisible()
+  await a.locator('.message-body').getByText('private text').click()
   await button(a, 'Delete for everyone').click()
   await expect(b.getByText('private text')).toHaveCount(0)
+  await expect(b.getByText('Original message unavailable')).toHaveCount(2)
+  const longMessage = 'Line of encrypted text\n'.repeat(40) + 'End'
+  await send(a, longMessage.replaceAll('\n', ' '))
+  await expect(b.locator('.message-body').last()).toContainText('End')
+  await expect
+    .poll(() =>
+      b
+        .locator('.log')
+        .evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight),
+    )
+    .toBeLessThan(2)
   await b.close()
 })
 test('desktop Enter keeps focus between messages and Shift+Enter adds a line', async ({
@@ -247,4 +290,104 @@ test('OAuth requests a bound authorization code and refuses invalid state', asyn
   const rejected = await request.get('/api/callback?code=fake&state=wrong')
   expect(rejected.status()).toBe(403)
   expect((await request.get('/api/me')).status()).toBe(401)
+})
+
+test('replies can be cancelled, jump to old messages and respect local deletion', async ({
+  page,
+  browser,
+}) => {
+  const peer = await browser.newPage({
+    locale: 'en-US',
+    viewport: { width: 390, height: 844 },
+  })
+  const id = Date.now()
+  await login(peer, 'peer' + id)
+  await button(peer, 'Profile').click()
+  const link = await qr(peer, 0)
+  await button(peer, 'Close').click()
+  await login(page, 'sender' + id)
+  await page.goto(link)
+  await page.locator('dialog .primary').click()
+  const request = page.waitForRequest((r) => r.url().endsWith('/send'))
+  await send(page, 'First question')
+  const first = await request
+  await peer.getByText('sender' + id).click()
+  await peer.getByText('First question').click()
+  await button(peer, 'Reply').click()
+  const input = peer.getByPlaceholder('Message', { exact: true })
+  await expect(input).toBeFocused()
+  await input.fill('My answer')
+  await button(peer, 'Cancel reply').click()
+  await expect(input).toHaveValue('My answer')
+  await expect(peer.locator('.reply-bar')).toHaveCount(0)
+  await peer.getByText('First question').click()
+  await button(peer, 'Reply').click()
+  await peer.keyboard.press('Enter')
+  await expect(page.locator('.quote-link')).toContainText('First question')
+  await expect(page.locator('.quote-link')).toContainText('You')
+  await expect(peer.locator('.quote-link')).toContainText('sender' + id)
+  await peer
+    .locator('.message-body')
+    .filter({ hasText: 'First question' })
+    .click()
+  await button(peer, 'Delete for me').click()
+  await expect(peer.getByText('Original message unavailable')).toBeVisible()
+  await expect(peer.getByText('First question')).toHaveCount(0)
+  await expect(page.locator('.quote-link')).toContainText('First question')
+  await peer.goto('about:blank')
+  const payload = first.postDataJSON()
+  const target = first.url()
+  // Populate a complete page so the original is outside the initial history.
+  await page.goto('about:blank')
+  for (let i = 0; i < 40; i++) {
+    const res = await page.request.post(target, {
+      headers: { Origin: new URL(target).origin },
+      data: { ...payload, id: crypto.randomUUID(), payload: 'filler ' + i },
+    })
+    expect(res.status()).toBe(200)
+  }
+  const res = await page.request.post(target, {
+    headers: { Origin: new URL(target).origin },
+    data: {
+      ...payload,
+      id: crypto.randomUUID(),
+      replyTo: payload.id,
+      payload: 'Later response',
+    },
+  })
+  expect(res.status()).toBe(200)
+  await page.goto('/')
+  await page.getByText('peer' + id).click()
+  await expect(page.getByText('Later response')).toBeVisible()
+  await expect(
+    page.locator('.message-body').filter({ hasText: 'First question' }),
+  ).toHaveCount(0)
+  await page.locator('.quote-link').click()
+  await expect(
+    page.locator('.message-body').filter({ hasText: 'First question' }),
+  ).toBeInViewport()
+  await button(page, 'Latest messages').click()
+  await expect(page.getByText('Later response')).toBeInViewport()
+  await peer.goto('/')
+  await peer.getByText('sender' + id).click()
+  await page.locator('.quote-link').click()
+  await expect(button(page, 'Latest messages')).toBeVisible()
+  await send(peer, 'New while looking at the original')
+  await expect(
+    page.getByText('New while looking at the original'),
+  ).toBeInViewport()
+  await expect(button(page, 'Latest messages')).toHaveCount(0)
+  const log = page.locator('.log')
+  await log.evaluate((el) => (el.scrollTop = 0))
+  await expect(
+    page.getByText('New while looking at the original'),
+  ).not.toBeInViewport()
+  await send(peer, 'New while scrolled up')
+  await expect(page.getByText('New while scrolled up')).toBeInViewport()
+  await expect
+    .poll(() =>
+      log.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight),
+    )
+    .toBeLessThan(2)
+  await peer.close()
 })

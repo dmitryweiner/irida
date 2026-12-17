@@ -26,4 +26,6 @@ export type Message = {
   encrypted: number
   payload: string
   status: number
+  replyTo?: string | null
+  original?: Message | null
 }

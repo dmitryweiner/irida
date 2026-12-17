@@ -31,6 +31,15 @@ test('history, rotation, sender binding and tampering', async () => {
   assert.ok(!payload.includes(body))
   assert.equal(await decrypt(a, m), body)
   assert.equal(await decrypt(b, m), body)
+  const reply = {
+    ...m,
+    replyTo: 'original',
+    payload: await encrypt(a, 'bob', 'id', body, 'original'),
+  }
+  assert.equal(await decrypt(b, reply), body)
+  await assert.rejects(decrypt(b, { ...reply, replyTo: 'substituted' }))
+  await assert.rejects(decrypt(a, { ...reply, replyTo: null }))
+  await assert.rejects(decrypt(b, { ...m, replyTo: 'fabricated' }))
   await assert.rejects(decrypt(fresh('bob'), m))
   await assert.rejects(decrypt(b, { ...m, id: 'replay' }))
   const modified = JSON.parse(payload)

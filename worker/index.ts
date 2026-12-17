@@ -386,25 +386,49 @@ app.post('/chat/:peer/mode', async (c) => {
   both(c, peer)
   return c.json({})
 })
+// Apply the same visibility rule to the timeline, quoted messages and new replies.
+const visible = (alias: 'm' | 'q') => `((
+  ${alias}.sender=? AND ${alias}.recipient=? AND ${alias}.hideSender=0
+) OR (
+  ${alias}.recipient=? AND ${alias}.sender=? AND ${alias}.hideRecipient=0
+))`
 app.get('/chat/:peer/history', async (c) => {
   const peer = c.req.param('peer'),
     { uid } = c.var
+  const participants = [uid, peer, uid, peer]
   const r = await sql(
     c,
-    `SELECT seq,id,sender,recipient,created,encrypted,payload,status FROM messages WHERE
- ((sender=? AND recipient=? AND hideSender=0) OR (sender=? AND recipient=? AND hideRecipient=0)) AND seq<? ORDER BY seq DESC LIMIT 40`,
-    uid,
-    peer,
-    peer,
-    uid,
+    `SELECT m.seq,m.id,m.sender,m.recipient,m.created,m.encrypted,m.payload,m.status,m.replyTo,
+      CASE WHEN q.id IS NOT NULL THEN json_object(
+        'seq',q.seq,'id',q.id,'sender',q.sender,'recipient',q.recipient,
+        'created',q.created,'encrypted',q.encrypted,'payload',q.payload,
+        'status',q.status,'replyTo',q.replyTo
+      ) END AS original
+    FROM messages m LEFT JOIN messages q ON q.id=m.replyTo AND q.seq<m.seq AND ${visible('q')}
+    WHERE ${visible('m')} AND m.seq<? ORDER BY m.seq DESC LIMIT 40`,
+    ...participants,
+    ...participants,
     Number(c.req.query('before') || Number.MAX_SAFE_INTEGER),
-  ).all()
-  return c.json(r.results.reverse())
+  ).all<{ original: string | null }>()
+  return c.json(
+    r.results.reverse().map(({ original, ...row }) => ({
+      ...row,
+      original: original ? JSON.parse(original) : null,
+    })),
+  )
 })
 app.post('/chat/:peer/send', async (c) => {
   const { uid, device } = c.var,
     peer = c.req.param('peer')
-  const { id, payload, encrypted, mine, theirs } = await c.req.json<{
+  const {
+    id,
+    payload,
+    encrypted,
+    mine,
+    theirs,
+    replyTo = null,
+  } = await c.req.json<{
+    replyTo?: string | null
     id: string
     payload: string
     encrypted: boolean
@@ -414,6 +438,8 @@ app.post('/chat/:peer/send', async (c) => {
   check(
     typeof id === 'string' &&
       /^[a-f0-9-]{36}$/.test(id) &&
+      (replyTo === null ||
+        (typeof replyTo === 'string' && /^[a-f0-9-]{36}$/.test(replyTo))) &&
       typeof encrypted === 'boolean' &&
       typeof payload === 'string' &&
       payload.trim() &&
@@ -433,8 +459,9 @@ app.post('/chat/:peer/send', async (c) => {
   const [r] = await c.env.DB.batch([
     sql(
       c,
-      `INSERT INTO messages(id,sender,recipient,created,encrypted,payload)
- SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM modes WHERE device=? AND peer=?)=?
+      `INSERT INTO messages(id,sender,recipient,created,encrypted,payload,replyTo)
+ SELECT ?,?,?,?,?,?,? WHERE (? IS NULL OR EXISTS(SELECT 1 FROM messages q WHERE q.id=? AND ${visible('q')}))
+ AND EXISTS(SELECT 1 FROM modes WHERE device=? AND peer=?)=?
  AND (?=0 OR ((SELECT fingerprint FROM users WHERE id=?)=? AND (SELECT fingerprint FROM users WHERE id=?)=?))`,
       id,
       uid,
@@ -442,6 +469,13 @@ app.post('/chat/:peer/send', async (c) => {
       Date.now(),
       +encrypted,
       payload,
+      replyTo,
+      replyTo,
+      replyTo,
+      uid,
+      peer,
+      uid,
+      peer,
       device,
       peer,
       +encrypted,

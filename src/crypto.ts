@@ -131,7 +131,13 @@ export async function restore(raw: string, password: string, uid: string) {
 function wrappingKey(shared: Uint8Array, context: string) {
   return encode(hkdf(sha256, shared, undefined, utf(context), 32))
 }
-export async function encrypt(v: Vault, to: string, id: string, body: string) {
+export async function encrypt(
+  v: Vault,
+  to: string,
+  id: string,
+  body: string,
+  replyTo?: string,
+) {
   const k = v.keys[0],
     sender = card(v.uid, k),
     recipient = v.contacts[to][0]
@@ -143,6 +149,8 @@ export async function encrypt(v: Vault, to: string, id: string, body: string) {
     fingerprint(sender),
     fingerprint(recipient),
   ]
+  // Bind the reply reference to the signature and AEAD. Preserve the original header for ordinary messages.
+  if (replyTo) header.push(replyTo)
   const aad = JSON.stringify(header)
   const content = secret()
   const wraps = await Promise.all(
@@ -176,7 +184,8 @@ export async function decrypt(v: Vault, m: Message) {
   const i = m.sender === v.uid ? 0 : 1
   if (
     !m.encrypted ||
-    h.length !== 6 ||
+    h.length !== (m.replyTo ? 7 : 6) ||
+    h[6] !== (m.replyTo ?? undefined) ||
     h[0] !== 'irida-message-v1' ||
     h[1] !== m.id ||
     h[2] !== m.sender ||
