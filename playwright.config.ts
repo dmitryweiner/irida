@@ -12,7 +12,7 @@ export default defineConfig({
   },
   webServer: {
     command:
-      'npm run build && wrangler d1 migrations apply irida --local --persist-to .wrangler/test && wrangler dev --local --port 8791 --var LOCAL_TEST:yes --persist-to .wrangler/test',
+      'npm run build && wrangler d1 migrations apply irida --local --persist-to .wrangler/test && wrangler dev --local --port 8791 --var LOCAL_TEST:yes --var GOOGLE_ID:local-test --var GOOGLE_SECRET:local-test --persist-to .wrangler/test',
     env: {
       WRANGLER_HIDE_BANNER: 'true',
       WRANGLER_SEND_METRICS: 'false',

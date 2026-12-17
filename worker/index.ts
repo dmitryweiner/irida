@@ -88,6 +88,10 @@ async function login(c: C, sub: string, name: string) {
     sub,
     name.slice(0, 48) || 'Irida',
   ).first<string>('id')
+  check(uid)
+  // Separate from authentication. A browser identifier alone grants no access.
+  const browser = getCookie(c, 'irida-browser') || uuid()
+  const device = await hash(uid + ':' + browser)
   const token = uuid() + uuid(),
     ttl = 30 * 86400
   const label =
@@ -95,19 +99,25 @@ async function login(c: C, sub: string, name: string) {
       /Android|iPhone|iPad|Macintosh|Windows|Linux/,
     )?.[0] || 'Web'
   await c.env.DB.batch([
-    sql(c, 'DELETE FROM sessions WHERE expires<?', Date.now()),
+    sql(
+      c,
+      'DELETE FROM sessions WHERE expires<? OR device=?',
+      Date.now(),
+      device,
+    ),
     sql(
       c,
       'INSERT INTO sessions(token,uid,device,label,expires) VALUES(?,?,?,?,?)',
       await hash(token),
       uid,
-      uuid(),
+      device,
       label,
       Date.now() + ttl * 1000,
     ),
   ])
+  cookie(c, 'irida-browser', browser, 365 * 86400)
   cookie(c, 'irida', token, ttl)
-  if (uid) notify(c, uid)
+  notify(c, uid)
   return c.redirect('/')
 }
 app.use('*', bodyLimit({ maxSize: 1024 * 1024 }))
@@ -133,15 +143,27 @@ app.post('/test', async (c) => {
 const jwks = createRemoteJWKSet(
   new URL('https://www.googleapis.com/oauth2/v3/certs'),
 )
-app.get('/login', (c) => {
+app.get('/login', async (c) => {
   check(c.env.GOOGLE_ID && c.env.GOOGLE_SECRET)
   const state = uuid()
+  const verifier = uuid() + uuid()
+  const challenge = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(verifier),
+  )
+  const code_challenge = btoa(String.fromCharCode(...new Uint8Array(challenge)))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/, '')
   cookie(c, 'oauth', state, 600)
+  cookie(c, 'oauth-verifier', verifier, 600)
   const params = new URLSearchParams({
     client_id: c.env.GOOGLE_ID,
     redirect_uri: origin(c) + '/api/callback',
     scope: 'openid profile',
     response_type: 'code',
+    code_challenge,
+    code_challenge_method: 'S256',
     state,
     prompt: 'select_account',
   })
@@ -149,12 +171,15 @@ app.get('/login', (c) => {
 })
 app.get('/callback', async (c) => {
   const { state, code } = c.req.query()
-  check(code && state && state === getCookie(c, 'oauth'), 403)
+  const verifier = getCookie(c, 'oauth-verifier')
+  check(code && state && verifier && state === getCookie(c, 'oauth'), 403)
+  cookie(c, 'oauth-verifier', '', 0)
   cookie(c, 'oauth', '', 0)
   const response = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     body: new URLSearchParams({
       code,
+      code_verifier: verifier,
       client_id: c.env.GOOGLE_ID,
       client_secret: c.env.GOOGLE_SECRET,
       redirect_uri: origin(c) + '/api/callback',
@@ -396,11 +421,15 @@ app.post('/chat/:peer/send', async (c) => {
   )
   const rate = await sql(
     c,
-    'SELECT count(*) n FROM messages WHERE sender=? AND created>?',
+    `INSERT INTO send_limits(uid,started,sent) VALUES(?,?,1)
+    ON CONFLICT(uid) DO UPDATE SET
+      sent=CASE WHEN excluded.started-started>=60000 THEN 1 ELSE sent+1 END,
+      started=CASE WHEN excluded.started-started>=60000 THEN excluded.started ELSE started END
+    WHERE sent<60 OR excluded.started-started>=60000 RETURNING sent`,
     uid,
-    Date.now() - 60000,
-  ).first<number>('n')
-  check(Number(rate) < 60, 429)
+    Date.now(),
+  ).first()
+  check(rate, 429)
   const [r] = await c.env.DB.batch([
     sql(
       c,

@@ -11,7 +11,9 @@
     "verify": "npm test && npm run build && wrangler deploy --dry-run",
     "browser:install": "playwright install chromium --only-shell",
     "repo": "sh scripts/publish.sh",
-    "deploy": "npm run build && wrangler d1 migrations apply irida --remote && wrangler deploy"
+    "deploy": "npm run build && wrangler d1 migrations apply irida --remote && wrangler deploy",
+    "google": "node scripts/google.mjs",
+    "smoke": "node scripts/smoke.mjs"
   },
   "type": "module",
   "dependencies": {

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { t, lang } from './i18n'
 import { api } from './api'
-import { initialize, save, load } from './vault'
+import { initialize, save } from './vault'
 import type { Vault } from './crypto'
 import { Chat } from './Chat'
 import { ProfilePanel, Share, invite, type Actions } from './Profile'
@@ -72,18 +72,23 @@ function App() {
     const n = ++serial.current
     try {
       const data = await api<Profile>('me')
-      const keys = await (data.fingerprint ? load(data.id) : initialize(data))
+      const keys = await initialize(data)
       if (n !== serial.current) return
       profile(data)
       configure(undefined)
-      vault(keys)
+      // A status notification should not trigger decryption of the whole log.
+      vault((previous) =>
+        JSON.stringify(previous) === JSON.stringify(keys) ? previous : keys,
+      )
       bump((x) => x + 1)
       fail(false)
     } catch (e) {
+      if (n !== serial.current) return
       if ((e as Error).message === '401') {
         profile(undefined)
         vault(undefined)
-        configure(await api<Config>('config'))
+        const settings = await api<Config>('config')
+        if (n === serial.current) configure(settings)
       } else {
         fail(true)
         throw e
@@ -109,6 +114,9 @@ function App() {
     function sync() {
       refresh().catch(() => {})
     }
+    function onVisible() {
+      if (!document.hidden) sync()
+    }
     function connect() {
       socket = new WebSocket(
         location.origin.replace(/^http/, 'ws') + '/api/socket',
@@ -125,7 +133,7 @@ function App() {
             return
           }
           disconnect(true)
-          sync()
+          onVisible()
           timer = window.setTimeout(() => {
             sync()
             connect()
@@ -145,7 +153,7 @@ function App() {
     incoming()
     connect()
     window.addEventListener('hashchange', incoming)
-    document.addEventListener('visibilitychange', sync)
+    document.addEventListener('visibilitychange', onVisible)
     const interval = setInterval(() => {
       if (!document.hidden) sync()
     }, 60000)
@@ -155,7 +163,7 @@ function App() {
       clearTimeout(timer)
       socket.close()
       window.removeEventListener('hashchange', incoming)
-      document.removeEventListener('visibilitychange', sync)
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [uid])
   if (config) return <Login config={config} />

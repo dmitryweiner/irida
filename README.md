@@ -31,7 +31,15 @@ npm run test:e2e
 
 Первая команда проверяет криптографические операции, TypeScript, сборку клиента и упаковку Worker без публикации. Playwright запускает локальный Worker и отдельную D1 в .wrangler/test. Для QR используется имитация камеры на основе изображения из другого браузера.
 
-## Публикация
+Для проверки опубликованного адреса в Chromium и WebKit установите браузеры через `npx playwright install chromium webkit`, затем выполните `npm run smoke`. Команда проверяет экран входа, отсутствие доступа без авторизации, блокировку локального входа и активацию Service Worker. Локальный сценарий для WebKit запускается отдельно через `npm run test:e2e -- --browser=webkit`.
+
+## Рабочее окружение
+
+[Irida на Cloudflare](https://irida.dmitry-weiner.workers.dev) использует базу irida из wrangler.jsonc. Для повторной публикации выполните `npm run deploy` из авторизованного окружения. Первая публикация и создание репозитория уже выполнены.
+
+Для Google OAuth укажите точный redirect URI `https://irida.dmitry-weiner.workers.dev/api/callback`. В [Google Cloud](https://console.cloud.google.com/auth/clients) выберите Web application, сохраните загруженный JSON как .env.google.json в корне проекта и выполните `npm run google`. Команда проверяет адрес, передаёт ключи в Cloudflare Secrets и проверяет редирект с PKCE. После настройки проверьте вход с двух реальных аккаунтов.
+
+## Публикация с нуля
 
 1. Проверьте учётные записи через `gh api user --jq .login` и `npx wrangler whoami`. При необходимости выполните `gh auth login` и `npx wrangler login`.
 2. Создайте D1 через `npx wrangler d1 create irida` и замените нулевой database_id в wrangler.jsonc на UUID из ответа. Для существующей базы сначала проверьте её назначение.

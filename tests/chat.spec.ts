@@ -65,7 +65,11 @@ test('two accounts, key exchange, independent modes and history', async ({
     await page.locator('dialog .primary').click()
     await expect(button(page, 'Disable encryption')).toBeVisible()
   }
+  const outgoing = a.waitForRequest((r) => r.url().endsWith('/send'))
   await send(a, 'private text')
+  const packet = (await outgoing).postDataJSON()
+  expect(packet.encrypted).toBe(true)
+  expect(packet.payload).not.toContain('private text')
   await expect(b.getByText('private text')).toBeVisible()
   await button(b, 'Disable encryption').click()
   await expect(b.getByText('Encrypted message')).toBeVisible()
@@ -88,6 +92,7 @@ test('two accounts, key exchange, independent modes and history', async ({
   const image = await other.locator('img.qr').getAttribute('src')
   await button(b, 'Back').click()
   await button(b, 'Profile').click()
+  await b.bringToFront()
   await b.evaluate(async (src) => {
     const img = new Image()
     img.src = src!
@@ -97,7 +102,10 @@ test('two accounts, key exchange, independent modes and history', async ({
     canvas.height = img.naturalHeight
     navigator.mediaDevices.getUserMedia = async () => {
       const stream = canvas.captureStream(5)
-      requestAnimationFrame(() => canvas.getContext('2d')!.drawImage(img, 0, 0))
+      const timer = window.setInterval(() => {
+        if (!stream.active) window.clearInterval(timer)
+        else canvas.getContext('2d')!.drawImage(img, 0, 0)
+      }, 100)
       return stream
     }
   }, image)
@@ -117,6 +125,14 @@ test('two accounts, key exchange, independent modes and history', async ({
   await other.close()
   await button(b, 'Close').click()
   await b.getByText('alice' + id).click()
+  await expect(b.getByText('private text')).toBeVisible()
+  // The same browser remembers a secure chat after authentication expires.
+  await b.context().clearCookies({ name: 'irida' })
+  await b.reload()
+  await b.getByPlaceholder('Local test account').fill('bob' + id)
+  await button(b, 'Send').click()
+  await b.getByText('alice' + id).click()
+  await expect(button(b, 'Disable encryption')).toBeVisible()
   await expect(b.getByText('private text')).toBeVisible()
   await a.getByText('private text').click()
   await button(a, 'Delete for everyone').click()
@@ -140,4 +156,21 @@ test('Russian UI and fallback', async ({ browser }) => {
     await expect(p.locator('html')).toHaveAttribute('lang', language)
     await p.close()
   }
+})
+
+test('OAuth requests a bound authorization code and refuses invalid state', async ({
+  request,
+  baseURL,
+}) => {
+  const response = await request.get('/api/login', { maxRedirects: 0 })
+  expect(response.status()).toBe(302)
+  const url = new URL(response.headers().location)
+  expect(url.origin).toBe('https://accounts.google.com')
+  expect(url.searchParams.get('redirect_uri')).toBe(baseURL + '/api/callback')
+  expect(url.searchParams.get('code_challenge_method')).toBe('S256')
+  expect(url.searchParams.get('code_challenge')).toMatch(/^[\w-]{43}$/)
+  expect(url.searchParams.has('client_secret')).toBe(false)
+  const rejected = await request.get('/api/callback?code=fake&state=wrong')
+  expect(rejected.status()).toBe(403)
+  expect((await request.get('/api/me')).status()).toBe(401)
 })
