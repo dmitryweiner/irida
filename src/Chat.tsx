@@ -1,0 +1,353 @@
+import { useEffect, useState, useRef } from 'react'
+import {
+  ArrowLeft,
+  ArrowUp,
+  Check,
+  CheckCheck,
+  Lock,
+  LockOpen,
+  Ellipsis,
+  KeyRound,
+  Trash2,
+} from 'lucide-react'
+import { api } from './api'
+import {
+  card,
+  decrypt,
+  encrypt,
+  fingerprint,
+  parseCard,
+  type Vault,
+} from './crypto'
+import { t, lang } from './i18n'
+import { Share, type Actions } from './Profile'
+import { Scanner } from './Qr'
+import { current } from './vault'
+import type { Contact, Message } from './types'
+import { Avatar, Modal } from './ui'
+const time = new Intl.DateTimeFormat(lang, {
+  hour: '2-digit',
+  minute: '2-digit',
+})
+const day = new Intl.DateTimeFormat(lang, { dateStyle: 'medium' })
+function Protected({ m, v }: { m: Message; v: Vault }) {
+  const [body, set] = useState('…')
+  useEffect(() => {
+    let cancelled = false
+    decrypt(v, m)
+      .then((s) => {
+        if (!cancelled) set(s)
+      })
+      .catch(() => {
+        if (!cancelled) set(t('unavailable'))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [v, m.payload])
+  return <>{body}</>
+}
+export function Chat({
+  a,
+  c,
+  revision,
+  back,
+  profile,
+}: {
+  a: Actions
+  c: Contact
+  revision: number
+  back: () => void
+  profile: () => void
+}) {
+  const { p, v, store, run, refresh } = a
+  const [messages, setMessages] = useState<Message[]>([]),
+    [limit, setLimit] = useState(1),
+    [more, setMore] = useState(false)
+  const [body, set] = useState(''),
+    [sending, busy] = useState(false),
+    [keys, show] = useState(false),
+    [pub, input] = useState(''),
+    [remove, select] = useState<Message>()
+  const log = useRef<HTMLDivElement>(null),
+    last = useRef(0)
+  const path = 'chat/' + c.id + '/'
+  const ready = v && current(v) === p.fingerprint
+  const theirs = v?.contacts[c.id]?.[0]
+  const changed = theirs && fingerprint(theirs) !== c.fingerprint
+  const trusted = ready && theirs && !changed
+  useEffect(() => {
+    let active = true
+    async function sync() {
+      let rows: Message[] = [],
+        page: Message[] = []
+      for (let i = 0; i < limit; i++) {
+        page = await api<Message[]>(
+          path + 'history' + (i ? '?before=' + rows[0].seq : ''),
+        )
+        if (!active) return
+        rows = page.concat(rows)
+        if (page.length < 40) break
+      }
+      setMore(page.length === 40)
+      setMessages(rows)
+      const seq = rows.at(-1)?.seq || 0
+      if (seq > last.current) {
+        last.current = seq
+        requestAnimationFrame(() => {
+          if (log.current) log.current.scrollTop = log.current.scrollHeight
+        })
+      }
+      const encrypted = !!(c.secure && v)
+      const incoming = rows.filter((m) => m.sender === c.id)
+      if (incoming.some((m) => m.status === 0))
+        await api(path + 'status', { seq, status: 1 })
+      if (
+        !document.hidden &&
+        incoming.some((m) => m.status < 2 && (!m.encrypted || encrypted))
+      )
+        await api(path + 'status', { seq, status: 2, encrypted })
+    }
+    run(sync)
+    return () => {
+      active = false
+    }
+  }, [revision, limit])
+  async function toggle() {
+    if (!c.secure && !trusted) {
+      show(true)
+      return
+    }
+    if (c.secure && !confirm(t('confirmOff'))) return
+    await api(path + 'mode', { secure: !c.secure })
+    show(false)
+    await refresh()
+  }
+  async function accept(raw: string) {
+    if (!v || !ready) return
+    const key = raw.trim()
+    parseCard(c.id, key)
+    if (fingerprint(key) !== c.fingerprint) throw Error('mismatch')
+    if (!confirm(t('compare') + '\n\n' + fingerprint(key))) return
+    await store({ ...v, contacts: { ...v.contacts, [c.id]: [key] } })
+    input('')
+  }
+  async function send() {
+    if (!body.trim() || sending) return
+    if (c.secure && !trusted) {
+      show(true)
+      return
+    }
+    if (
+      !c.secure &&
+      (c.peerSecure ||
+        messages.findLast((m) => m.sender === c.id)?.encrypted) &&
+      !confirm(t('warn'))
+    )
+      return
+    busy(true)
+    try {
+      const id = crypto.randomUUID()
+      const payload = c.secure ? await encrypt(v!, c.id, id, body) : body
+      await api(path + 'send', {
+        id,
+        payload,
+        encrypted: !!c.secure,
+        mine: p.fingerprint,
+        theirs: c.fingerprint,
+      })
+      set('')
+      await refresh()
+    } finally {
+      busy(false)
+    }
+  }
+  async function erase(everyone: boolean) {
+    await api(path + 'delete', { id: remove!.id, everyone })
+    select(undefined)
+    await refresh()
+  }
+  return (
+    <section className="chat">
+      <header>
+        <button
+          className="icon mobile back"
+          aria-label={t('back')}
+          onClick={back}
+        >
+          <ArrowLeft />
+        </button>
+        <Avatar name={c.name} />
+        <div className="wide">
+          <strong dir="auto">{c.name}</strong>
+          <small>{t(c.peerSecure ? 'peerOn' : 'peerOff')}</small>
+        </div>
+        <button
+          className={'icon ' + (c.secure ? 'on' : '')}
+          aria-label={t(c.secure ? 'disable' : 'enable')}
+          onClick={() => run(toggle)}
+        >
+          {c.secure ? <Lock /> : <LockOpen />}
+        </button>
+        <button
+          className="icon"
+          aria-label={t('more')}
+          onClick={() => show(true)}
+        >
+          <Ellipsis />
+        </button>
+      </header>
+      {changed && (
+        <button className="warn" onClick={() => show(true)}>
+          {t('changed')}
+        </button>
+      )}
+      <div className="log" ref={log}>
+        {more && (
+          <button onClick={() => setLimit((n) => n + 1)}>{t('older')}</button>
+        )}
+        {messages.map((m, i) => {
+          const mine = m.sender === p.id
+          const hidden = m.encrypted && (!c.secure || !v)
+          return (
+            <div key={m.id}>
+              {(!i ||
+                day.format(m.created) !==
+                  day.format(messages[i - 1].created)) && (
+                <div className="date">{day.format(m.created)}</div>
+              )}
+              <button
+                className={'bubble ' + (mine ? 'mine' : '')}
+                onClick={() => select(m)}
+              >
+                <span dir="auto">
+                  {m.encrypted ? (
+                    hidden ? (
+                      <i>{t('hidden')}</i>
+                    ) : (
+                      <Protected m={m} v={v!} />
+                    )
+                  ) : (
+                    m.payload
+                  )}
+                </span>
+                <small>
+                  {!!m.encrypted && <Lock />}
+                  {time.format(m.created)}
+                  {mine &&
+                    (m.status ? (
+                      <CheckCheck
+                        aria-label={t(m.status === 2 ? 'read' : 'delivered')}
+                        className={m.status === 2 ? 'read' : ''}
+                      />
+                    ) : (
+                      <Check aria-label={t('sent')} />
+                    ))}
+                </small>
+              </button>
+            </div>
+          )
+        })}
+      </div>
+      {!c.secure && messages.some((m) => m.encrypted) && (
+        <button className="flat" onClick={() => run(toggle)}>
+          <Lock />
+          {t('enable')}
+        </button>
+      )}
+      <form
+        className="composer"
+        onSubmit={(e) => {
+          e.preventDefault()
+          run(send)
+        }}
+      >
+        <span className={c.secure ? 'green' : ''}>
+          {c.secure ? <Lock /> : <LockOpen />}
+          {t(c.secure ? 'secure' : 'plain')}
+        </span>
+        <textarea
+          dir="auto"
+          rows={1}
+          disabled={sending}
+          placeholder={t('message')}
+          value={body}
+          maxLength={4000}
+          onKeyDown={(e) => {
+            if (
+              e.key === 'Enter' &&
+              !e.shiftKey &&
+              !e.nativeEvent.isComposing &&
+              matchMedia('(pointer:fine)').matches
+            ) {
+              e.preventDefault()
+              run(send)
+            }
+          }}
+          onChange={(e) => set(e.target.value)}
+        />
+        <button
+          disabled={!body.trim() || sending}
+          className="primary icon"
+          aria-label={t('send')}
+        >
+          <ArrowUp />
+        </button>
+      </form>
+      {keys && (
+        <Modal title={t('security')} close={() => show(false)}>
+          {!ready ? (
+            <>
+              <p>{t('missing')}</p>
+              <button onClick={profile}>{t('me')}</button>
+            </>
+          ) : (
+            <>
+              <p>{t('exchange')}</p>
+              <h4>{t('publicKey')}</h4>
+              <code>{current(v)}</code>
+              <Share value={card(p.id, v.keys[0])} isKey />
+              <h4>{c.name}</h4>
+              {trusted && <code>{fingerprint(theirs)}</code>}
+              {changed && <p className="warn">{t('changed')}</p>}
+              <textarea
+                placeholder={t('paste')}
+                value={pub}
+                onChange={(e) => input(e.target.value)}
+              />
+              <div className="row">
+                <button
+                  disabled={!pub.trim()}
+                  onClick={() => run(() => accept(pub))}
+                >
+                  <KeyRound />
+                  {t('import')}
+                </button>
+                <Scanner onRead={(s) => run(() => accept(s))} />
+              </div>
+            </>
+          )}
+          {(!!c.secure || trusted) && (
+            <button className="primary" onClick={() => run(toggle)}>
+              {t(c.secure ? 'disable' : 'enable')}
+            </button>
+          )}
+        </Modal>
+      )}
+      {remove && (
+        <Modal title={t('message')} close={() => select(undefined)}>
+          <button onClick={() => run(() => erase(false))}>
+            <Trash2 />
+            {t('remove')}
+          </button>
+          {remove.sender === p.id && (
+            <button className="danger" onClick={() => run(() => erase(true))}>
+              <Trash2 />
+              {t('everyone')}
+            </button>
+          )}
+        </Modal>
+      )}
+    </section>
+  )
+}

@@ -1,0 +1,143 @@
+import { test, expect, type Page } from '@playwright/test'
+import jsQR from 'jsqr'
+import { PNG } from 'pngjs'
+const button = (p: Page, name: string) =>
+  p.getByRole('button', { name, exact: true })
+async function login(p: Page, name: string) {
+  p.on('pageerror', (e) => console.error(e))
+  p.on('response', (r) => {
+    if (r.status() >= 400 && r.status() !== 401)
+      console.log(r.status(), r.url())
+  })
+  p.on('dialog', (d) => d.accept())
+  await p.goto('/')
+  await p.getByPlaceholder('Local test account').fill(name)
+  await button(p, 'Send').click()
+  await expect(button(p, 'Profile')).toBeVisible()
+}
+async function qr(p: Page, index: number) {
+  await button(p, 'Show QR code').nth(index).click()
+  const src = await p.locator('img.qr').getAttribute('src')
+  const { data, width: w } = PNG.sync.read(
+    Buffer.from(src!.split(',')[1], 'base64'),
+  )
+  const value = jsQR(new Uint8ClampedArray(data), w, w)
+  expect(value).toBeTruthy()
+  await button(p, 'Show QR code').nth(index).click()
+  return value!.data
+}
+async function send(p: Page, s: string) {
+  await p.getByPlaceholder('Message', { exact: true }).fill(s)
+  await button(p, 'Send').click()
+  await expect(p.getByText(s, { exact: true })).toBeVisible()
+}
+test('two accounts, key exchange, independent modes and history', async ({
+  page: a,
+  browser,
+}) => {
+  const b = await browser.newPage({
+    locale: 'en-US',
+    viewport: { width: 390, height: 844 },
+  })
+  const id = Date.now()
+  await login(a, 'alice' + id)
+  await login(b, 'bob' + id)
+  await button(b, 'Profile').click()
+  const link = await qr(b, 0),
+    bk = await qr(b, 1)
+  await button(b, 'Close').click()
+  await button(a, 'Profile').click()
+  const ak = await qr(a, 1)
+  await button(a, 'Close').click()
+  await button(a, 'Add contact').first().click()
+  await a.getByPlaceholder('Contact link').fill(link)
+  await a.locator('dialog .primary').click()
+  await send(a, 'hello')
+  await b.getByText('alice' + id).click()
+  await expect(b.getByText('hello')).toBeVisible()
+  for (const [page, key] of [
+    [a, bk],
+    [b, ak],
+  ] as const) {
+    await button(page, 'Enable encryption').first().click()
+    await page.getByPlaceholder('Paste a public key').fill(key)
+    await button(page, 'Import public key').click()
+    await page.locator('dialog .primary').click()
+    await expect(button(page, 'Disable encryption')).toBeVisible()
+  }
+  await send(a, 'private text')
+  await expect(b.getByText('private text')).toBeVisible()
+  await button(b, 'Disable encryption').click()
+  await expect(b.getByText('Encrypted message')).toBeVisible()
+  await expect(b.getByText('private text')).toHaveCount(0)
+  await send(b, 'open reply')
+  await expect(a.getByText('open reply')).toBeVisible()
+  await button(b, 'Enable encryption').first().click()
+  await b.reload()
+  await b.getByText('alice' + id).click()
+  await expect(b.getByText('private text')).toBeVisible()
+  // Link another browser context. Feed the QR rendered by the receiving
+  // browser to the real scanner via a camera stream backed by a canvas.
+  const other = await browser.newPage({
+    locale: 'en-US',
+    viewport: { width: 390, height: 844 },
+  })
+  await login(other, 'bob' + id)
+  await button(other, 'Profile').click()
+  await button(other, 'Receive keys').click()
+  const image = await other.locator('img.qr').getAttribute('src')
+  await button(b, 'Back').click()
+  await button(b, 'Profile').click()
+  await b.evaluate(async (src) => {
+    const img = new Image()
+    img.src = src!
+    await img.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = img.naturalWidth
+    canvas.height = img.naturalHeight
+    navigator.mediaDevices.getUserMedia = async () => {
+      const stream = canvas.captureStream(5)
+      requestAnimationFrame(() => canvas.getContext('2d')!.drawImage(img, 0, 0))
+      return stream
+    }
+  }, image)
+  await button(b, 'Scan QR code').click()
+  await expect(button(other, 'Share public key')).toBeVisible({ timeout: 8000 })
+  await button(other, 'Close').click()
+  await other.getByText('alice' + id).click()
+  await expect(other.getByText('Encrypted message')).toBeVisible()
+  await button(other, 'Enable encryption').first().click()
+  await expect(other.getByText('private text')).toBeVisible()
+  await b
+    .getByTitle('Sign out device')
+    .filter({ hasNotText: 'Sign out' })
+    .first()
+    .click()
+  await expect(other.getByPlaceholder('Local test account')).toBeVisible()
+  await other.close()
+  await button(b, 'Close').click()
+  await b.getByText('alice' + id).click()
+  await expect(b.getByText('private text')).toBeVisible()
+  await a.getByText('private text').click()
+  await button(a, 'Delete for everyone').click()
+  await expect(b.getByText('private text')).toHaveCount(0)
+  await b.close()
+})
+test('RTL', async ({ browser }) => {
+  const p = await browser.newPage({ locale: 'he-IL' })
+  await p.goto('/')
+  await expect(p.locator('html')).toHaveAttribute('dir', 'rtl')
+  await p.close()
+})
+
+test('Russian UI and fallback', async ({ browser }) => {
+  for (const [locale, language] of [
+    ['ru-RU', 'ru'],
+    ['de-DE', 'en'],
+  ]) {
+    const p = await browser.newPage({ locale })
+    await p.goto('/')
+    await expect(p.locator('html')).toHaveAttribute('lang', language)
+    await p.close()
+  }
+})

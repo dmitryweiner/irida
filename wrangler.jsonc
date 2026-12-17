@@ -1,0 +1,21 @@
+{
+  "name": "irida",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-06-01",
+  "assets": {
+    "directory": "dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "irida",
+      "database_id": "a82a44cb-cc35-421e-a648-fef74cc3aa06",
+    },
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "INBOX", "class_name": "Inbox" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Inbox"] }],
+}
