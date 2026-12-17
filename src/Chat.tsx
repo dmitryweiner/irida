@@ -280,7 +280,7 @@ export function Chat({
         <textarea
           dir="auto"
           rows={1}
-          disabled={sending}
+          readOnly={sending}
           placeholder={t('message')}
           value={body}
           maxLength={4000}

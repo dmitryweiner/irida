@@ -165,6 +165,54 @@ test('two accounts, key exchange, independent modes and history', async ({
   await expect(b.getByText('private text')).toHaveCount(0)
   await b.close()
 })
+test('desktop Enter keeps focus between messages and Shift+Enter adds a line', async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const peer = await browser.newPage({ locale: 'en-US' })
+  const id = Date.now()
+  await login(peer, 'peer' + id)
+  await button(peer, 'Profile').click()
+  const link = await qr(peer, 0)
+  await peer.close()
+  await login(page, 'sender' + id)
+  await page.goto(link)
+  await page.locator('dialog .primary').click()
+  const input = page.getByPlaceholder('Message', { exact: true })
+  await input.fill('First')
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(
+    '**/chat/*/send',
+    async (route) => {
+      await gate
+      await route.continue()
+    },
+    { times: 1 },
+  )
+  await page.keyboard.press('Enter')
+  try {
+    await expect(button(page, 'Send')).toBeDisabled()
+    await expect(input).toBeEnabled()
+    await expect(input).toBeFocused()
+  } finally {
+    release()
+  }
+  await expect(page.getByText('First', { exact: true })).toBeVisible()
+  await expect(input).toBeFocused()
+  await expect(input).toBeEditable()
+  await page.keyboard.insertText('Second')
+  await page.keyboard.press('Shift+Enter')
+  await page.keyboard.insertText('line')
+  await expect(input).toHaveValue('Second\nline')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Second line', { exact: true })).toBeVisible()
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue('')
+})
 test('RTL', async ({ browser }) => {
   const p = await browser.newPage({ locale: 'he-IL' })
   await p.goto('/')
