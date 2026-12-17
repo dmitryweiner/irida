@@ -67,9 +67,9 @@ const labels = {
   import: ['Import public key', 'Импортировать ключ', 'ייבוא מפתח ציבורי'],
   paste: ['Paste a public key', 'Вставьте открытый ключ', 'הדבקת מפתח ציבורי'],
   compare: [
-    'Compare this fingerprint with your contact over a trusted channel. Trust this key?',
-    'Сверьте отпечаток с собеседником по доверенному каналу. Принять ключ?',
-    'יש להשוות את טביעת האצבע בערוץ מהימן. לתת אמון במפתח?',
+    'Compare this fingerprint with your contact over a trusted channel. Trust this key and enable encryption on this device?',
+    'Сверьте отпечаток с собеседником по доверенному каналу. Принять ключ и включить шифрование на этом устройстве?',
+    'יש להשוות את טביעת האצבע עם איש הקשר בערוץ מהימן. לתת אמון במפתח ולהפעיל הצפנה במכשיר הזה?',
   ],
   changed: [
     'Key changed. Exchange keys again.',

@@ -22,7 +22,7 @@ import {
 import { t, lang } from './i18n'
 import { Share, type Actions } from './Profile'
 import { Scanner } from './Qr'
-import { current } from './vault'
+import { current, save } from './vault'
 import type { Contact, Message } from './types'
 import { Avatar, Modal } from './ui'
 const time = new Intl.DateTimeFormat(lang, {
@@ -60,12 +60,13 @@ export function Chat({
   back: () => void
   profile: () => void
 }) {
-  const { p, v, store, run, refresh } = a
+  const { p, v, run, refresh } = a
   const [messages, setMessages] = useState<Message[]>([]),
     [limit, setLimit] = useState(1),
     [more, setMore] = useState(false)
   const [body, set] = useState(''),
     [sending, busy] = useState(false),
+    [importing, setImporting] = useState(false),
     [keys, show] = useState(false),
     [pub, input] = useState(''),
     [remove, select] = useState<Message>()
@@ -113,27 +114,36 @@ export function Chat({
       active = false
     }
   }, [revision, limit])
+  async function setEncryption(secure: boolean) {
+    await api(path + 'mode', { secure })
+    await refresh()
+    show(false)
+  }
   async function toggle() {
     if (!c.secure && !trusted) {
       show(true)
       return
     }
     if (c.secure && !confirm(t('confirmOff'))) return
-    await api(path + 'mode', { secure: !c.secure })
-    show(false)
-    await refresh()
+    await setEncryption(!c.secure)
   }
   async function accept(raw: string) {
-    if (!v || !ready) return
+    if (!v || !ready || importing) return
     const key = raw.trim()
     parseCard(c.id, key)
     if (fingerprint(key) !== c.fingerprint) throw Error('mismatch')
     if (!confirm(t('compare') + '\n\n' + fingerprint(key))) return
-    await store({ ...v, contacts: { ...v.contacts, [c.id]: [key] } })
-    input('')
+    setImporting(true)
+    try {
+      await save(p, { ...v, contacts: { ...v.contacts, [c.id]: [key] } })
+      await setEncryption(true)
+      input('')
+    } finally {
+      setImporting(false)
+    }
   }
   async function send() {
-    if (!body.trim() || sending) return
+    if (!body.trim() || sending || importing) return
     if (c.secure && !trusted) {
       show(true)
       return
@@ -185,6 +195,7 @@ export function Chat({
         <button
           className={'icon ' + (c.secure ? 'on' : '')}
           aria-label={t(c.secure ? 'disable' : 'enable')}
+          disabled={importing}
           onClick={() => run(toggle)}
         >
           {c.secure ? <Lock /> : <LockOpen />}
@@ -287,7 +298,7 @@ export function Chat({
           onChange={(e) => set(e.target.value)}
         />
         <button
-          disabled={!body.trim() || sending}
+          disabled={!body.trim() || sending || importing}
           className="primary icon"
           aria-label={t('send')}
         >
@@ -317,7 +328,7 @@ export function Chat({
               />
               <div className="row">
                 <button
-                  disabled={!pub.trim()}
+                  disabled={!pub.trim() || importing}
                   onClick={() => run(() => accept(pub))}
                 >
                   <KeyRound />
@@ -328,7 +339,11 @@ export function Chat({
             </>
           )}
           {(!!c.secure || trusted) && (
-            <button className="primary" onClick={() => run(toggle)}>
+            <button
+              className="primary"
+              disabled={importing}
+              onClick={() => run(toggle)}
+            >
               {t(c.secure ? 'disable' : 'enable')}
             </button>
           )}
